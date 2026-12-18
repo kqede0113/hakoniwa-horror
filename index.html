@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>箱庭ホラー Web版</title>
+<meta name="claude:search" content="A short first-person horror game that runs in the browser. You are a child in a dark bedroom at night with a flashlight: walk with WASD, look around with the mouse, click to examine, find the key and get out while a doll moves whenever you look away. Quiet, moonlit 3D room with no jump scares, built in Unity and exported to WebGL. Similar to a small escape-room or weeping-angel style horror game.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500&family=Shippori+Mincho:wght@500;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0a0d12;--band:#121823;--line:#232c3b;--ink:#dde3ea;--dim:#97a1ae;--rose:#d498a4;--moon:#eef3f8}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.6 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header{padding:28px 0 18px}
+h1{font:600 clamp(32px,5vw,48px)/1.05 "Shippori Mincho",serif;margin:0;color:var(--moon);letter-spacing:.04em}
+.lead{margin:10px 0 0;color:var(--dim);max-width:44em}
+.lead b{color:var(--rose);font-weight:500}
+.stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;border:1px solid var(--line);border-radius:6px;overflow:hidden;box-shadow:0 30px 80px -30px rgba(120,150,200,.18)}
+.stage canvas{display:block;width:100%;height:100%;outline:none;background:#000}
+.cover{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;padding:24px;text-align:center;background:radial-gradient(ellipse at 62% 30%,rgba(190,210,240,.13),transparent 55%),radial-gradient(ellipse at 50% 120%,rgba(212,152,164,.10),transparent 60%),#05070a}
+.cover[hidden],.hint[hidden],.load[hidden],.start[hidden]{display:none}
+.window{width:92px;height:118px;border:3px solid #1d2533;border-radius:2px;background:linear-gradient(90deg,transparent 47%,#1d2533 47% 53%,transparent 53%),linear-gradient(transparent 47%,#1d2533 47% 53%,transparent 53%),radial-gradient(circle at 66% 34%,var(--moon) 0 7px,rgba(220,232,250,.35) 9px,transparent 30px),#0c121d}
+.start{font:500 18px/1 "Noto Sans JP",sans-serif;color:#0a0d12;background:var(--moon);border:0;border-radius:999px;padding:16px 30px;min-height:48px;cursor:pointer}
+.start:hover{background:#fff}
+.start:focus-visible,.full:focus-visible,input:focus-visible{outline:2px solid var(--rose);outline-offset:3px}
+.small{margin:0;color:var(--dim);font-size:14px;max-width:46ch}
+.load{width:min(340px,70vw);display:grid;gap:10px;justify-items:center}
+.bar{width:100%;height:4px;background:#1b2230;border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--rose);transition:width .2s}
+.pct{color:var(--dim);font-size:14px}
+.hint{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);padding:8px 16px;border-radius:999px;background:rgba(5,7,10,.72);color:var(--ink);font-size:14px;pointer-events:none}
+.panel{display:flex;flex-wrap:wrap;align-items:center;gap:14px 28px;padding:16px 0 8px;border-bottom:1px solid var(--line)}
+.keys{display:flex;flex-wrap:wrap;gap:10px 22px;margin:0;padding:0;list-style:none;flex:1 1 520px}
+.keys li{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:15px}
+kbd{font:500 13px/1 "Noto Sans JP",sans-serif;color:var(--ink);background:var(--band);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:5px 8px}
+.sens{display:flex;align-items:center;gap:10px;color:var(--dim);font-size:15px}
+.sens input{width:150px;accent-color:var(--rose);height:44px}
+.sens output{width:3em;color:var(--ink);font-variant-numeric:tabular-nums}
+.full{font:500 15px/1 "Noto Sans JP",sans-serif;color:var(--ink);background:var(--band);border:1px solid var(--line);border-radius:6px;padding:12px 16px;min-height:44px;cursor:pointer}
+.full:hover{border-color:var(--dim)}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px 40px;padding:22px 0 40px;color:var(--dim);font-size:15px}
+.notes h2{font:500 15px/1.4 "Noto Sans JP",sans-serif;color:var(--ink);margin:0 0 6px}
+.notes p{margin:0}
+@media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>箱庭ホラー</h1>
+    <p class="lead">夜の子ども部屋から、外へ出る。鍵は本棚の裏。<b>人形から、目を離さないで。</b></p>
+  </header>
+
+  <div class="stage">
+    <canvas id="unity-canvas" tabindex="-1"></canvas>
+    <div class="cover" id="cover">
+      <div class="window" aria-hidden="true"></div>
+      <button class="start" id="start" type="button">クリックで始める</button>
+      <div class="load" id="load" hidden>
+        <div class="bar"><i id="bar"></i></div>
+        <span class="pct" id="pct">読み込み中</span>
+      </div>
+      <p class="small" id="note">音が出ます（小さめ）。遊んでいる間、マウスは画面に閉じ込められます。Esc で放せます。</p>
+    </div>
+    <div class="hint" id="hint" hidden>画面をクリックすると、マウスで見回せます</div>
+  </div>
+
+  <div class="panel">
+    <ul class="keys">
+      <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>歩く</li>
+      <li><kbd>マウス</kbd>見回す・照らす</li>
+      <li><kbd>クリック</kbd>調べる</li>
+      <li><kbd>Esc</kbd>マウスを放す</li>
+      <li><kbd>R</kbd>終わったあと、最初から</li>
+    </ul>
+    <label class="sens">マウス感度 <input type="range" id="sens" min="0.2" max="2" step="0.05" value="1"><output id="sensv">1.00</output></label>
+    <button class="full" id="full" type="button">全画面</button>
+  </div>
+
+  <div class="notes">
+    <div><h2>遊び方</h2><p>懐中電灯で照らして見ている間、人形は動きません。目をそらすと……。同じ部屋を3回くぐり抜けると終わりです。</p></div>
+    <div><h2>動かないとき</h2><p>パソコンのブラウザ（Chrome か Edge）で、キーボードとマウスを使って遊んでください。スマートフォンでは操作できません。</p></div>
+    <div><h2>このページについて</h2><p>Sony ELF-SR2 向けに作っている箱庭ホラーの試作を、通常の画面で遊べる一人称版にして、ブラウザ用に書き出したものです。文字は Noto Sans JP（SIL Open Font License）。</p></div>
+  </div>
+</div>
+
+<script>
+{
+  const canvas = document.getElementById("unity-canvas");
+  const cover = document.getElementById("cover");
+  const startButton = document.getElementById("start");
+  const load = document.getElementById("load");
+  const bar = document.getElementById("bar");
+  const pct = document.getElementById("pct");
+  const hint = document.getElementById("hint");
+  const sens = document.getElementById("sens");
+  const sensv = document.getElementById("sensv");
+  let unity = null;
+
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+  };
+  const send = (obj, method, value) => { if (unity) { try { unity.SendMessage(obj, method, value); } catch (e) {} } };
+
+  const saved = parseFloat(store.get("horror-mouse-scale"));
+  if (saved >= 0.2 && saved <= 2) sens.value = String(saved);
+  const showSens = () => { sensv.textContent = Number(sens.value).toFixed(2); };
+  showSens();
+  sens.addEventListener("input", () => {
+    showSens();
+    store.set("horror-mouse-scale", sens.value);
+    send("Player", "SetMouseScale", Number(sens.value));
+  });
+
+  const lockPointer = () => {
+    try {
+      const r = canvas.requestPointerLock();
+      if (r && r.catch) r.catch(() => {});
+    } catch (e) {}
+  };
+  canvas.addEventListener("mousedown", () => {
+    canvas.focus();
+    if (unity && document.pointerLockElement !== canvas) lockPointer();
+  });
+  document.addEventListener("pointerlockchange", () => {
+    const locked = document.pointerLockElement === canvas;
+    if (locked) hint.hidden = true;
+    send("Game", "BrowserPointerLock", locked ? 1 : 0);
+  });
+
+  document.getElementById("full").addEventListener("click", () => {
+    if (!unity) return;
+    try { unity.SetFullscreen(1); } catch (e) {}
+  });
+
+  // claude.ai 版: 部屋や家具のデータは、ページとは別の「アセット」として置いた zip（公開時に、そのURLに書き換える）。
+  // 手元で試すときは、ビルドが作る Build/ の中の zip を読む。
+  // 普通の版（BuildMonitorWebGLPlain）では空にしてあり、ローダーがデータをそのまま読む。
+  const DATA_ARCHIVE = "";
+
+  const config = {
+    arguments: [],
+    dataUrl: "Build/WebPlain.data.unityweb",
+    frameworkUrl: "Build/WebPlain.framework.js.unityweb",
+    codeUrl: "Build/WebPlain.wasm.unityweb",
+    streamingAssetsUrl: "StreamingAssets",
+    companyName: "DefaultCompany",
+    productName: "PrototypeRoom",
+    productVersion: "0.1.0",
+    devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
+    showBanner: (msg, type) => { if (type === "error") pct.textContent = msg; else console.warn(msg); },
+  };
+
+  const showProgress = (p, text) => {
+    bar.style.width = (Math.min(1, p) * 100).toFixed(1) + "%";
+    pct.textContent = text;
+  };
+
+  // 届いたバイト数を見せながら読む
+  const download = async (url) => {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const total = Number(res.headers.get("Content-Length")) || 0;
+    const reader = res.body.getReader();
+    const parts = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value);
+      got += value.length;
+      const mb = (got / 1048576).toFixed(1);
+      showProgress(total ? 0.7 * got / total : 0.35, total ? "部屋を読み込み中 " + mb + " / " + (total / 1048576).toFixed(1) + " MB" : "部屋を読み込み中 " + mb + " MB");
+    }
+    const buf = new Uint8Array(got);
+    let at = 0;
+    for (const part of parts) { buf.set(part, at); at += part.length; }
+    return buf;
+  };
+
+  // zip の最初のファイルを取り出す（ブラウザの DecompressionStream で展開）
+  const unzipFirst = async (buf) => {
+    const v = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+    let end = buf.length - 22;
+    while (end >= 0 && v.getUint32(end, true) !== 0x06054b50) end--;
+    if (end < 0) throw new Error("zip が壊れている");
+    const dir = v.getUint32(end + 16, true);
+    const method = v.getUint16(dir + 10, true);
+    const size = v.getUint32(dir + 20, true);
+    const local = v.getUint32(dir + 42, true);
+    const begin = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
+    const body = buf.subarray(begin, begin + size);
+    if (method === 0) return body;
+    const stream = new Blob([body]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  };
+
+  const loadScript = (src) => new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = src;
+    script.onload = resolve;
+    script.onerror = () => reject(new Error(src));
+    document.body.appendChild(script);
+  });
+
+  startButton.addEventListener("click", async () => {
+    startButton.hidden = true;
+    load.hidden = false;
+    try {
+      let from = 0;
+      if (DATA_ARCHIVE) {
+        const [archive] = await Promise.all([download(DATA_ARCHIVE), loadScript("Build/WebPlain.loader.js")]);
+        showProgress(0.72, "部屋を広げています");
+        config.preloaded = { dataUrl: await unzipFirst(archive) };
+        from = 0.72;
+      } else {
+        await loadScript("Build/WebPlain.loader.js");
+      }
+      unity = await createUnityInstance(canvas, config, (p) => {
+        showProgress(from + (1 - from) * p, (from ? "準備中 " : "読み込み中 ") + Math.round(p * 100) + "%");
+      });
+      cover.hidden = true;
+      hint.hidden = false;
+      send("Player", "SetMouseScale", Number(sens.value));
+      canvas.focus();
+    } catch (e) {
+      pct.textContent = "読み込めませんでした（" + (e && e.message ? e.message : e) + "）";
+    }
+  });
+}
+</script>
+</body>
+</html>
